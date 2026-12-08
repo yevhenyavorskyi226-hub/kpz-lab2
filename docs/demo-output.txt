@@ -1,0 +1,243 @@
+
+=== Початковий стан даних ===
+Clients 8, Addresses 11, Technicians 4, Materials 8
+ServiceRequests 16, WorkItems 15, RequestMaterials 19
+--- Майстри (HasData) ---
+  #3 Андрій Бойко       Кондиціонери       +380671112203
+  #4 Василь Ткачук      Побутова техніка   +380671112204
+  #2 Ігор Мельник       Електрика          +380671112202
+  #1 Олег Ковальчук     Сантехніка         +380671112201
+--- Матеріали (HasData), відсортовані за залишком ---
+  #7 HEAT-2K    ТЕН 2 кВт                15 шт  по   890,00 грн
+  #5 FREON-410  Фреон R410A              40 кг  по   650,00 грн
+  #8 BRK-16     Автомат 16 А             50 шт  по   210,00 грн
+  #4 SOCK-01    Розетка подвійна         60 шт  по   145,00 грн
+  #6 SEAL-01    Герметик силіконовий     80 шт  по   120,00 грн
+  #1 PIPE-20    Труба PPR 20 мм         200 м   по    45,00 грн
+  #2 FIT-20     Фітинг PPR 20 мм        300 шт  по    18,50 грн
+  #3 CAB-25     Кабель ВВГ 3x2.5        500 м   по    52,00 грн
+--- Заявки за статусами ---
+  New         2
+  Assigned    2
+  InProgress  2
+  Completed   8
+  Cancelled   2
+
+=== ADO.NET: CRUD для Clients та Addresses ===
+Create: клієнт #9 з телефоном +380994493581
+Read:   ClientDto { Id = 9, FullName = Демо Клієнт ADO, Phone = +380994493581, Email =  }
+Update: email змінено = True; тепер ClientDto { Id = 9, FullName = Демо Клієнт ADO, Phone = +380994493581, Email = demo.ado@example.com }
+Search 'Демо': знайдено 1 клієнт(ів)
+Create: адреса #12
+Read:   AddressDto { Id = 12, ClientId = 9, City = Львів, Street = вул. Бандери, Building = 12, Apartment = 3 }
+--- Негативні сценарії ---
+  Відмова: Клієнт з телефоном +380994493581 уже існує.
+  Відмова: Клієнта з Id = -1 не існує.
+Update неіснуючого клієнта: False
+Delete клієнта #1, який має заявки: HasDependencies (FK Restrict, помилка 547)
+--- Видалення ---
+Delete клієнта #9 (адреса видаляється каскадно): Deleted
+Адрес після видалення: 0
+Повторне Delete: NotFound
+
+=== ADO.NET: JOIN чотирьох таблиць з фільтрами та сортуванням ===
+  #9   01.12 09:00-11:00 Completed  Ірина Савчук      Львів, вул. Сихівська 24, кв. 8        Олег Ковальчук
+  #3   04.12 11:00-13:00 Completed  Петро Іваненко    Винники, вул. Галицька 3               Ігор Мельник
+  #1   05.12 09:00-11:00 Completed  Марія Шевченко    Львів, вул. Городоцька 112, кв. 15     Олег Ковальчук
+  #6   07.12 13:00-15:00 InProgress Оксана Бондар     Львів, просп. Червоної Калини 60, кв. 102 Андрій Бойко
+  #16  07.12 15:00-17:00 New        Юрій Кравець      Пустомити, вул. Глинська 9             — не призначено
+  #8   08.12 15:00-17:00 Assigned   Тарас Гнатюк      Львів, вул. Зелена 150                 Василь Ткачук
+  #5   09.12 13:00-15:00 InProgress Оксана Бондар     Львів, просп. Червоної Калини 60, кв. 102 Андрій Бойко
+  #15  09.12 15:00-17:00 New        Юрій Кравець      Пустомити, вул. Глинська 9             — не призначено
+  #7   10.12 15:00-17:00 Assigned   Тарас Гнатюк      Львів, вул. Зелена 150                 Василь Ткачук
+--- Той самий запит з фільтром Status = Completed за 30 днів ---
+  Знайдено 8 закритих заявок
+
+=== ADO.NET: GROUP BY з агрегатами — статистика майстрів за 60 днів ===
+  Майстер            Спеціалізація      Заявок Закрито    Виручка  Сер. чек
+  Андрій Бойко       Кондиціонери            4       2   6 120,00  3 060,00
+  Олег Ковальчук     Сантехніка              4       4   4 994,00  1 248,50
+  Ігор Мельник       Електрика               4       2   4 961,00  2 480,50
+  Василь Ткачук      Побутова техніка        2       0       0,00         —
+
+=== ADO.NET: транзакція закриття заявки (WorkItems, Materials, RequestMaterials, ServiceRequests) ===
+Створено заявку #17 зі статусом Assigned
+До:    статус Assigned, сума 0,00, робіт 0, матеріалів 0, залишок матеріалу #1: 200
+COMMIT: заявку закрито, сума 1 259,00 грн
+Після: статус Completed, сума 1 259,00, робіт 2, матеріалів 2, залишок матеріалу #1: 197
+--- Сценарій Rollback: матеріалу на складі бракує ---
+Заявка #18. До:    статус Assigned, сума 0,00, робіт 0, матеріалів 0, залишок матеріалу #7: 15
+  Відмова: Недостатньо матеріалу 7 на складі (потрібно 1000).
+ROLLBACK. Після: статус Assigned, сума 0,00, робіт 0, матеріалів 0, залишок матеріалу #7: 15
+  → вставлена робота і списаний герметик (матеріал 6) теж скасовані
+--- Повторне закриття вже закритої заявки ---
+  Відмова: Заявку 17 зі статусом Completed закрити не можна.
+
+=== EF Core: CRUD для Clients ===
+Create: клієнт #11
+Read після Update: Демо Клієнт EF, +380997113287, demo.ef@example.com, адрес: 0
+  Відмова: Клієнт з телефоном +380997113287 уже існує.
+Delete: Deleted; повторне Delete: NotFound
+
+=== EF Core: CRUD для Technicians (DeleteBehavior.SetNull) ===
+Create: майстер #5
+Read після Update: Демо Майстер, Сантехніка та опалення
+Майстру призначено заявку #19
+Delete майстра: Deleted
+Заявка #19 залишилась, TechnicianId = NULL
+
+=== EF Core: CRUD для Materials ===
+Create + Update + Read: DEMO-39208 Демо матеріал, 12,50 грн, залишок 20
+  Відмова: Ціна та залишок не можуть бути від'ємними.
+  Відмова: Матеріал з артикулом DEMO-39208 уже існує.
+Delete матеріалу #1, що використовувався в заявках: HasDependencies
+Delete нового матеріалу #9: Deleted
+
+=== EF Core: ремонт на місці — граф сутностей у транзакції ===
+COMMIT: заявка #20, сума 1 970,00 грн
+Склад: до #5=40, #6=80; після #5=39, #6=79
+  Робіт: 2, матеріалів: 2, статус: Completed
+--- Сценарій Rollback: фреону бракує ---
+  Відмова: Недостатньо матеріалу 5 на складі (потрібно 500).
+Заявок до: 20, після: 20
+Склад до: #6=79, #5=39; після: #6=79, #5=39 — списання герметику відкочено
+--- Адреса чужого клієнта ---
+  Відмова: Адреса -1 не належить клієнту 1.
+
+=== LINQ 1: фільтрація за кількома параметрами (статус, дата, пріоритет) ===
+  #14  21.11 High    Наталія Романюк   Андрій Бойко      1 550,00
+  #4   26.11 Urgent  Петро Іваненко    Ігор Мельник      2 337,00
+  #13  29.11 High    Наталія Романюк   Андрій Бойко      4 570,00
+  #3   04.12 Urgent  Петро Іваненко    Ігор Мельник      2 624,00
+  #20  08.12 Urgent  Марія Шевченко    Андрій Бойко      1 970,00
+  #17  09.12 Normal  Марія Шевченко    Олег Ковальчук    1 259,00
+
+=== LINQ 2: сортування (матеріали за залишком, AsNoTracking) ===
+  HEAT-2K    ТЕН 2 кВт              залишок 15
+  FREON-410  Фреон R410A            залишок 39
+  BRK-16     Автомат 16 А           залишок 50
+  SOCK-01    Розетка подвійна       залишок 60
+
+=== LINQ 3: DTO-проєкція — найближчі виїзди на 7 днів ===
+  #8   08.12 15:00 Тарас Гнатюк      +380501000004 Львів, вул. Зелена 150; майстер: Василь Ткачук; робіт: 0
+  #18  09.12 10:00 Марія Шевченко    +380501000001 Львів, вул. Городоцька 112; майстер: Олег Ковальчук; робіт: 0
+  #19  09.12 10:00 Марія Шевченко    +380501000001 Львів, вул. Городоцька 112; майстер: —; робіт: 0
+  #5   09.12 13:00 Оксана Бондар     +380501000003 Львів, просп. Червоної Калини 60; майстер: Андрій Бойко; робіт: 1
+  #7   10.12 15:00 Тарас Гнатюк      +380501000004 Львів, вул. Зелена 150; майстер: Василь Ткачук; робіт: 0
+
+=== LINQ 4: пов'язані дані через Include/ThenInclude (AsNoTracking) ===
+  Заявка #1: Тече кран на кухні
+  Клієнт: Марія Шевченко, адреса: Львів, вул. Городоцька 112
+  Майстер: Олег Ковальчук
+    робота: Заміна змішувача — 450,00
+    робота: Усунення протікання труби — 600,00
+    матеріал: Труба PPR 20 мм × 1 по 45,00
+    матеріал: Фітинг PPR 20 мм × 2 по 18,50
+  Разом: 1 132,00 грн
+
+=== LINQ 5: GroupBy з агрегатами — витрата матеріалів (HAVING ≥ 2 заявки) ===
+  Фреон R410A            заявок   5, кількість    9, вартість   5 850,00
+  Автомат 16 А           заявок   2, кількість    8, вартість   1 680,00
+  Розетка подвійна       заявок   2, кількість    5, вартість     725,00
+  Труба PPR 20 мм        заявок   5, кількість   13, вартість     585,00
+  Герметик силіконовий   заявок   3, кількість    3, вартість     360,00
+  Кабель ВВГ 3x2.5       заявок   2, кількість    3, вартість     156,00
+  Фітинг PPR 20 мм       заявок   4, кількість    8, вартість     148,00
+
+=== LINQ 6: пагінація клієнтів (по 3 на сторінку) ===
+  Сторінка 1/3:
+    Андрій Литвин     +380501000006  адрес 1, заявок 2
+    Ірина Савчук      +380501000005  адрес 2, заявок 2
+    Марія Шевченко    +380501000001  адрес 1, заявок 6
+  Сторінка 2/3:
+    Наталія Романюк   +380501000007  адрес 1, заявок 2
+    Оксана Бондар     +380501000003  адрес 1, заявок 2
+    Петро Іваненко    +380501000002  адрес 2, заявок 2
+  Сторінка 3/3:
+    Тарас Гнатюк      +380501000004  адрес 1, заявок 2
+    Юрій Кравець      +380501000008  адрес 2, заявок 2
+
+=== Optimistic concurrency: два диспетчери, два DbContext ===
+Обидва прочитали заявку #21, Version = 00000000000007E7
+Диспетчер A призначив майстра #1 і зберіг. Нова Version = 00000000000007E8
+Диспетчер B: DbUpdateConcurrencyException
+  Повідомлення: «Заявку #21 щойно змінив інший диспетчер — призначено майстра #1. Ваша зміна (майстер #2) не збережена.»
+  Після ReloadAsync у диспетчера B: TechnicianId = 1, Version = 00000000000007E8
+--- Той самий механізм для Web API: версія приходить від клієнта разом зі зміною ---
+Запит 1 з Version 00000000000007E8 → Assigned
+Запит 2 з тією самою (застарілою) Version → Conflict, у БД майстер #3
+Користувач підтвердив перезапис, повтор з актуальною Version → Assigned
+
+=== ToQueryString: LINQ 3 — DTO-проєкція з навігаціями ===
+DECLARE @from date = '2026-12-08';
+DECLARE @to date = '2026-12-15';
+
+SELECT [s].[Id], [s].[ScheduledDate], [s].[SlotStart], [c].[FullName], [c].[Phone], [a].[City], [a].[Street], [a].[Building], [t].[FullName], (
+    SELECT COUNT(*)
+    FROM [WorkItems] AS [w]
+    WHERE [s].[Id] = [w].[RequestId])
+FROM [ServiceRequests] AS [s]
+INNER JOIN [Clients] AS [c] ON [s].[ClientId] = [c].[Id]
+INNER JOIN [Addresses] AS [a] ON [s].[AddressId] = [a].[Id]
+LEFT JOIN [Technicians] AS [t] ON [s].[TechnicianId] = [t].[Id]
+WHERE [s].[ScheduledDate] >= @from AND [s].[ScheduledDate] <= @to AND [s].[Status] IN (N'Assigned', N'InProgress')
+ORDER BY [s].[ScheduledDate], [s].[SlotStart]
+
+=== ToQueryString: LINQ 4 — Include/ThenInclude ===
+DECLARE @id int = 1;
+
+SELECT [s].[Id], [s].[AddressId], [s].[ClientId], [s].[CreatedAt], [s].[Description], [s].[Priority], [s].[ScheduledDate], [s].[SlotEnd], [s].[SlotStart], [s].[Status], [s].[TechnicianId], [s].[TotalAmount], [s].[Version], [c].[Id], [c].[Email], [c].[FullName], [c].[Phone], [a].[Id], [a].[Apartment], [a].[Building], [a].[City], [a].[ClientId], [a].[Street], [t].[Id], [t].[FullName], [t].[IsActive], [t].[Phone], [t].[Specialization], [w].[Id], [w].[Description], [w].[Price], [w].[RequestId], [s0].[RequestId], [s0].[MaterialId], [s0].[Quantity], [s0].[UnitPrice], [s0].[Id], [s0].[Code], [s0].[Name], [s0].[StockQuantity], [s0].[Unit], [s0].[UnitPrice0]
+FROM [ServiceRequests] AS [s]
+INNER JOIN [Clients] AS [c] ON [s].[ClientId] = [c].[Id]
+INNER JOIN [Addresses] AS [a] ON [s].[AddressId] = [a].[Id]
+LEFT JOIN [Technicians] AS [t] ON [s].[TechnicianId] = [t].[Id]
+LEFT JOIN [WorkItems] AS [w] ON [s].[Id] = [w].[RequestId]
+LEFT JOIN (
+    SELECT [r].[RequestId], [r].[MaterialId], [r].[Quantity], [r].[UnitPrice], [m].[Id], [m].[Code], [m].[Name], [m].[StockQuantity], [m].[Unit], [m].[UnitPrice] AS [UnitPrice0]
+    FROM [RequestMaterials] AS [r]
+    INNER JOIN [Materials] AS [m] ON [r].[MaterialId] = [m].[Id]
+) AS [s0] ON [s].[Id] = [s0].[RequestId]
+WHERE [s].[Id] = @id
+ORDER BY [s].[Id], [c].[Id], [a].[Id], [t].[Id], [w].[Id], [s0].[RequestId], [s0].[MaterialId]
+
+=== ToQueryString: LINQ 5 — GroupBy з HAVING ===
+DECLARE @minRequests int = 2;
+
+SELECT [r].[MaterialId], [m].[Name], COUNT(*), COALESCE(SUM([r].[Quantity]), 0), COALESCE(SUM(CAST([r].[Quantity] AS decimal(18,2)) * [r].[UnitPrice]), 0.0)
+FROM [RequestMaterials] AS [r]
+INNER JOIN [Materials] AS [m] ON [r].[MaterialId] = [m].[Id]
+GROUP BY [r].[MaterialId], [m].[Name]
+HAVING COUNT(*) >= @minRequests
+ORDER BY COALESCE(SUM(CAST([r].[Quantity] AS decimal(18,2)) * [r].[UnitPrice]), 0.0) DESC
+
+=== ToQueryString: LINQ 1 — динамічні фільтри ===
+DECLARE @filter_Status nvarchar(20) = N'Completed';
+DECLARE @filter_From date = '2026-11-08';
+DECLARE @filter_Text_contains nvarchar(1000) = N'%кран%';
+DECLARE @filter_Text_contains0 nvarchar(150) = N'%кран%';
+
+SELECT [s].[Id], [s].[ScheduledDate], [s].[Status], [s].[Priority], [c].[FullName], [t].[FullName], [s].[TotalAmount]
+FROM [ServiceRequests] AS [s]
+INNER JOIN [Clients] AS [c] ON [s].[ClientId] = [c].[Id]
+LEFT JOIN [Technicians] AS [t] ON [s].[TechnicianId] = [t].[Id]
+WHERE [s].[Status] = @filter_Status AND [s].[ScheduledDate] >= @filter_From AND ([s].[Description] LIKE @filter_Text_contains ESCAPE N'\' OR [c].[FullName] LIKE @filter_Text_contains0 ESCAPE N'\')
+ORDER BY [s].[ScheduledDate], [s].[Id]
+
+=== EF Core logging: проєкція отримує все одним запитом ===
+info: 08.12.2026 00:31:59.034 RelationalEventId.CommandExecuted[20101] (Microsoft.EntityFrameworkCore.Database.Command) 
+      Executed DbCommand (2ms) [Parameters=[@from='?' (DbType = Date), @to='?' (DbType = Date)], CommandType='Text', CommandTimeout='30']
+      SELECT [s].[Id], [s].[ScheduledDate], [s].[SlotStart], [c].[FullName], [c].[Phone], [a].[City], [a].[Street], [a].[Building], [t].[FullName], (
+          SELECT COUNT(*)
+          FROM [WorkItems] AS [w]
+          WHERE [s].[Id] = [w].[RequestId])
+      FROM [ServiceRequests] AS [s]
+      INNER JOIN [Clients] AS [c] ON [s].[ClientId] = [c].[Id]
+      INNER JOIN [Addresses] AS [a] ON [s].[AddressId] = [a].[Id]
+      LEFT JOIN [Technicians] AS [t] ON [s].[TechnicianId] = [t].[Id]
+      WHERE [s].[ScheduledDate] >= @from AND [s].[ScheduledDate] <= @to AND [s].[Status] IN (N'Assigned', N'InProgress')
+      ORDER BY [s].[ScheduledDate], [s].[SlotStart]
+→ Отримано 6 виїздів разом з клієнтами, адресами й майстрами; SQL-команд: 1
+
+=== Для порівняння: N+1 — клієнта довантажують окремо для кожної заявки ===
+→ 5 заявок (3 різних клієнтів): SQL-команд 4 = 1 на заявки + 3 на клієнтів (N+1).
+  У сервісах лабораторної такого немає: там дані беруться проєкцією або Include.
